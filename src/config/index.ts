@@ -13,8 +13,8 @@ const EnvSchema = z.object({
   GITLAB_TOKEN: z.string(),
   GITLAB_DEFAULT_BRANCH: z.string().default('main'),
 
-  WABLAS_BASE_URL: z.string(),
-  WABLAS_TOKEN: z.string(),
+  WABLAS_BASE_URL: z.string().default(''),
+  WABLAS_TOKEN: z.string().default(''),
   WABLAS_DEVICE_ID: z.string().optional(),
   WABLAS_SECRET_KEY: z.string().optional(),
   WABLAS_EXPECTED_GROUP_ID: z.string().optional(),
