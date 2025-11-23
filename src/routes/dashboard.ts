@@ -96,6 +96,12 @@ dashboardRouter.post('/api/test/whatsapp-send', async (req, res) => {
   }
 });
 
+// Backward-compatible alias for legacy Wablas test endpoint
+dashboardRouter.post('/api/test/wablas-send', async (req, res, next) => {
+  req.url = '/api/test/whatsapp-send';
+  next();
+});
+
 dashboardRouter.post('/api/test/email', async (req, res) => {
   const { to } = req.body || {};
   if (!to) return res.status(400).json({ ok: false, error: 'to required (comma list)' });
