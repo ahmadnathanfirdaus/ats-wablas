@@ -10,6 +10,7 @@ import { getRuntimeConfig } from '../services/runtimeConfigService.js';
 import { classifyMessage } from '../services/classifierService.js';
 import { recordChat } from '../services/chatCache.js';
 import { WhatsAppWebhookPayload, ParsedMessage } from '../types/whatsapp.js';
+import { telegramService } from '../services/telegramService.js';
 
 export const whatsappRouter = express.Router();
 
@@ -112,9 +113,13 @@ whatsappRouter.post('/', async (req, res) => {
         (cfg.notify.whatsappNumbers || []).forEach((n) => targets.add(n));
         (cfg.notify.wablasGroups || []).forEach((g) => targets.add(g)); // legacy
         (cfg.notify.wablasNumbers || []).forEach((n) => targets.add(n)); // legacy
+        (cfg.notify.telegramChats || []).forEach((t) => targets.add(t));
 
         for (const t of targets) {
           await whatsappService.sendText(t, summary);
+          if (cfg.telegram?.botToken) {
+            await telegramService.sendMessage(t, summary);
+          }
         }
       } catch (err: any) {
         logger.error({ err: err.message }, 'Analysis failed');

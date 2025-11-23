@@ -24,6 +24,7 @@ export interface RuntimeConfig {
     wablasGroups: string[];
     whatsappNumbers: string[];
     whatsappGroups: string[];
+    telegramChats: string[];
   };
   ai: {
     provider: string;
@@ -32,6 +33,10 @@ export interface RuntimeConfig {
     embeddingsModel: string;
     maxCodeSnippets: number;
     baseUrl: string;
+  };
+  telegram: {
+    botToken: string;
+    chatIds: string[];
   };
   smtp: {
     host: string;
@@ -59,12 +64,15 @@ const keyMap = {
   notify_wablas_groups: 'notify.wablasGroups',
   notify_whatsapp_numbers: 'notify.whatsappNumbers',
   notify_whatsapp_groups: 'notify.whatsappGroups',
+  notify_telegram_chats: 'notify.telegramChats',
   ai_provider: 'ai.provider',
   ai_api_key: 'ai.apiKey',
   ai_model: 'ai.model',
   ai_embeddings_model: 'ai.embeddingsModel',
   ai_max_code_snippets: 'ai.maxCodeSnippets',
   ai_base_url: 'ai.baseUrl',
+  telegram_bot_token: 'telegram.botToken',
+  telegram_chat_ids: 'telegram.chatIds',
   smtp_host: 'smtp.host',
   smtp_port: 'smtp.port',
   smtp_user: 'smtp.user',
@@ -97,9 +105,11 @@ function buildRuntimeConfig(overrides?: Record<string, string>): RuntimeConfig {
       wablasGroups: merged.notify?.wablasGroups || baseConfig.notify.wablasGroups || [],
       whatsappNumbers: merged.notify?.whatsappNumbers || baseConfig.notify.whatsappNumbers || [],
       whatsappGroups: merged.notify?.whatsappGroups || baseConfig.notify.whatsappGroups || [],
+      telegramChats: merged.notify?.telegramChats || baseConfig.notify.telegramChats || [],
     },
     ai: merged.ai,
     smtp: merged.smtp,
+    telegram: merged.telegram || { botToken: baseConfig.telegram?.botToken || '', chatIds: baseConfig.telegram?.chatIds || [] },
   } as RuntimeConfig;
 }
 
@@ -123,7 +133,9 @@ function normalizeValue(path: string, value: string) {
     path === 'notify.wablasNumbers' ||
     path === 'notify.wablasGroups' ||
     path === 'notify.whatsappNumbers' ||
-    path === 'notify.whatsappGroups'
+    path === 'notify.whatsappGroups' ||
+    path === 'notify.telegramChats' ||
+    path === 'telegram.chatIds'
   )
     return value.split(',').map((x) => x.trim());
   return value;

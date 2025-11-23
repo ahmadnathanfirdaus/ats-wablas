@@ -25,6 +25,8 @@ const EnvSchema = z.object({
   WABLAS_NOTIFY_GROUPS: z.string().optional(), // legacy
   WHATSAPP_NOTIFY_NUMBERS: z.string().optional(),
   WHATSAPP_NOTIFY_GROUPS: z.string().optional(),
+  TELEGRAM_BOT_TOKEN: z.string().default(''),
+  TELEGRAM_CHAT_IDS: z.string().optional(),
 
   AI_PROVIDER: z.string().default('openai'),
   AI_API_KEY: z.string().optional(),
@@ -76,6 +78,11 @@ export const config = {
     wablasGroups: env.WABLAS_NOTIFY_GROUPS ? env.WABLAS_NOTIFY_GROUPS.split(',').map((x) => x.trim()).filter(Boolean) : [],
     whatsappNumbers: env.WHATSAPP_NOTIFY_NUMBERS ? env.WHATSAPP_NOTIFY_NUMBERS.split(',').map((x) => x.trim()).filter(Boolean) : [],
     whatsappGroups: env.WHATSAPP_NOTIFY_GROUPS ? env.WHATSAPP_NOTIFY_GROUPS.split(',').map((x) => x.trim()).filter(Boolean) : [],
+    telegramChats: env.TELEGRAM_CHAT_IDS ? env.TELEGRAM_CHAT_IDS.split(',').map((x) => x.trim()).filter(Boolean) : [],
+  },
+  telegram: {
+    botToken: env.TELEGRAM_BOT_TOKEN,
+    chatIds: env.TELEGRAM_CHAT_IDS ? env.TELEGRAM_CHAT_IDS.split(',').map((x) => x.trim()).filter(Boolean) : [],
   },
   ai: {
     provider: env.AI_PROVIDER,
