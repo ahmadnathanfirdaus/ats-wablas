@@ -1,12 +1,18 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
-import { getRuntimeConfig } from './runtimeConfigService.js';
+import { getRuntimeConfig, loadRuntimeConfig } from './runtimeConfigService.js';
 
 class WablasService {
   async sendGroupMessage(targetId: string, message: string, explicitIsGroup?: boolean) {
+    // Always pull the latest runtime config to ensure DB overrides are applied.
+    await loadRuntimeConfig();
     const cfg = getRuntimeConfig();
     const base = cfg.wablas.baseUrl.replace(/\/$/, '');
-    const authToken = cfg.wablas.secretKey ? `${cfg.wablas.token}.${cfg.wablas.secretKey}` : cfg.wablas.token;
+    const token = (cfg.wablas.token || '').trim();
+    const secret = (cfg.wablas.secretKey || '').trim();
+    if (!token) throw new Error('Wablas token is not configured');
+
+    const authToken = secret ? `${token}.${secret}` : token;
     const headers = { Authorization: authToken, 'Content-Type': 'application/json' };
     const isGroup = explicitIsGroup ?? (/@g\.us$|-/i.test(targetId) || targetId.toLowerCase().includes('g.us'));
 
@@ -58,7 +64,7 @@ class WablasService {
     });
     const getUrl = `${base}/api/send-message?${query.toString()}`;
     try {
-      await axios.get(getUrl);
+      await axios.get(getUrl, { headers: { Authorization: authToken } });
       logger.info({ targetId, isGroup }, 'Wablas GET send-message succeeded');
       return;
     } catch (err3: any) {
@@ -68,11 +74,16 @@ class WablasService {
   }
 
   async testConnection() {
+    await loadRuntimeConfig();
     const cfg = getRuntimeConfig();
     // Simple GET to profile endpoint if available; fallback to no-op success.
-    const url = `${cfg.wablas.baseUrl.replace(/\/$/, '')}/api/profile`;
+    const base = cfg.wablas.baseUrl.replace(/\/$/, '');
+    const token = (cfg.wablas.token || '').trim();
+    const secret = (cfg.wablas.secretKey || '').trim();
+    const authToken = secret ? `${token}.${secret}` : token;
+    const url = `${base}/api/profile`;
     try {
-      const res = await axios.get(url, { headers: { Authorization: cfg.wablas.token } });
+      const res = await axios.get(url, { headers: { Authorization: authToken } });
       return res.data;
     } catch (err: any) {
       logger.warn({ err: err.message }, 'Wablas profile check failed');
@@ -81,9 +92,12 @@ class WablasService {
   }
 
   async listChats() {
+    await loadRuntimeConfig();
     const cfg = getRuntimeConfig();
     const base = cfg.wablas.baseUrl.replace(/\/$/, '');
-    const authToken = cfg.wablas.secretKey ? `${cfg.wablas.token}.${cfg.wablas.secretKey}` : cfg.wablas.token;
+    const token = (cfg.wablas.token || '').trim();
+    const secret = (cfg.wablas.secretKey || '').trim();
+    const authToken = secret ? `${token}.${secret}` : token;
     const headers = { Authorization: authToken };
     // Primary attempt: v2 contact list
     const primaryUrl = `${base}/api/v2/contact`;

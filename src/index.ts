@@ -4,6 +4,7 @@ import { logger } from './utils/logger.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { prisma } from './db/client.js';
 import { loadRuntimeConfig } from './services/runtimeConfigService.js';
+import { whatsappRouter } from './routes/whatsapp.js';
 
 const app = express();
 app.use(
@@ -21,6 +22,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/dashboard', dashboardRouter);
+app.use('/webhook/whatsapp', whatsappRouter);
 
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   logger.error({ err }, 'Unhandled error');
