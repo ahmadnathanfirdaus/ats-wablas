@@ -10,18 +10,20 @@ export interface RuntimeConfig {
     token: string;
     defaultBranch: string;
   };
-  wablas: {
-    baseUrl: string;
-    token: string;
-    deviceId?: string;
-    secretKey?: string;
+  whatsapp: {
+    verifyToken: string;
+    accessToken: string;
+    phoneNumberId: string;
     expectedGroupId?: string;
+    webhookSecret?: string;
   };
   notify: {
     emailList: string[];
     wablasList: string[];
     wablasNumbers: string[];
     wablasGroups: string[];
+    whatsappNumbers: string[];
+    whatsappGroups: string[];
   };
   ai: {
     provider: string;
@@ -46,15 +48,17 @@ const keyMap = {
   gitlab_group_id: 'gitlab.groupId',
   gitlab_token: 'gitlab.token',
   gitlab_default_branch: 'gitlab.defaultBranch',
-  wablas_base_url: 'wablas.baseUrl',
-  wablas_token: 'wablas.token',
-  wablas_device_id: 'wablas.deviceId',
-  wablas_secret_key: 'wablas.secretKey',
-  wablas_expected_group_id: 'wablas.expectedGroupId',
+  whatsapp_verify_token: 'whatsapp.verifyToken',
+  whatsapp_access_token: 'whatsapp.accessToken',
+  whatsapp_phone_number_id: 'whatsapp.phoneNumberId',
+  whatsapp_expected_group_id: 'whatsapp.expectedGroupId',
+  whatsapp_webhook_secret: 'whatsapp.webhookSecret',
   notify_email_list: 'notify.emailList',
   notify_wablas_list: 'notify.wablasList',
   notify_wablas_numbers: 'notify.wablasNumbers',
   notify_wablas_groups: 'notify.wablasGroups',
+  notify_whatsapp_numbers: 'notify.whatsappNumbers',
+  notify_whatsapp_groups: 'notify.whatsappGroups',
   ai_provider: 'ai.provider',
   ai_api_key: 'ai.apiKey',
   ai_model: 'ai.model',
@@ -85,12 +89,14 @@ function buildRuntimeConfig(overrides?: Record<string, string>): RuntimeConfig {
   return {
     timezone: merged.timezone,
     gitlab: merged.gitlab,
-    wablas: merged.wablas,
+    whatsapp: merged.whatsapp,
     notify: {
       emailList: merged.notify?.emailList || baseConfig.notify.emailList,
       wablasList: merged.notify?.wablasList || baseConfig.notify.wablasList,
       wablasNumbers: merged.notify?.wablasNumbers || baseConfig.notify.wablasNumbers || [],
       wablasGroups: merged.notify?.wablasGroups || baseConfig.notify.wablasGroups || [],
+      whatsappNumbers: merged.notify?.whatsappNumbers || baseConfig.notify.whatsappNumbers || [],
+      whatsappGroups: merged.notify?.whatsappGroups || baseConfig.notify.whatsappGroups || [],
     },
     ai: merged.ai,
     smtp: merged.smtp,
@@ -111,7 +117,14 @@ function setNested(obj: any, path: string, value: any) {
 function normalizeValue(path: string, value: string) {
   if (path === 'ai.maxCodeSnippets' || path === 'smtp.port') return Number(value);
   if (path === 'smtp.to') return value.split(',').map((x) => x.trim());
-  if (path === 'notify.emailList' || path === 'notify.wablasList' || path === 'notify.wablasNumbers' || path === 'notify.wablasGroups')
+  if (
+    path === 'notify.emailList' ||
+    path === 'notify.wablasList' ||
+    path === 'notify.wablasNumbers' ||
+    path === 'notify.wablasGroups' ||
+    path === 'notify.whatsappNumbers' ||
+    path === 'notify.whatsappGroups'
+  )
     return value.split(',').map((x) => x.trim());
   return value;
 }
