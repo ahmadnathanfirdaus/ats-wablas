@@ -13,9 +13,9 @@ const EnvSchema = z.object({
   GITLAB_TOKEN: z.string(),
   GITLAB_DEFAULT_BRANCH: z.string().default('main'),
 
-  WHATSAPP_VERIFY_TOKEN: z.string(),
-  WHATSAPP_ACCESS_TOKEN: z.string(),
-  WHATSAPP_PHONE_NUMBER_ID: z.string(),
+  WHATSAPP_VERIFY_TOKEN: z.string().default(''),
+  WHATSAPP_ACCESS_TOKEN: z.string().default(''),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().default(''),
   WHATSAPP_EXPECTED_GROUP_ID: z.string().optional(),
   WHATSAPP_WEBHOOK_SECRET: z.string().optional(),
 
