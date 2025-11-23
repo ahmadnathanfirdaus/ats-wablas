@@ -97,9 +97,17 @@ dashboardRouter.post('/api/test/whatsapp-send', async (req, res) => {
 });
 
 // Backward-compatible alias for legacy Wablas test endpoint
-dashboardRouter.post('/api/test/wablas-send', async (req, res, next) => {
-  req.url = '/api/test/whatsapp-send';
-  next();
+dashboardRouter.post('/api/test/wablas-send', async (req, res) => {
+  const { target, message } = req.body || {};
+  if (!target) return res.status(400).json({ ok: false, error: 'target required' });
+  try {
+    await whatsappService.sendText(target, message || 'Test message from ATS dashboard');
+    res.json({ ok: true });
+  } catch (err: any) {
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+    res.status(500).json({ ok: false, error: err.message, status, data });
+  }
 });
 
 dashboardRouter.post('/api/test/email', async (req, res) => {
@@ -282,13 +290,13 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
         async function testWablas() {
           const target = document.getElementById('test-wablas-target').value;
           if (!target) return alert('Enter target group ID/number');
-          const res = await fetch('/dashboard/api/test/wablas-send', {
+          const res = await fetch('/dashboard/api/test/whatsapp-send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target })
           });
           const data = await res.json();
-          alert(res.ok ? 'Wablas send OK' : 'Wablas send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
+          alert(res.ok ? 'WhatsApp send OK' : 'WhatsApp send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
         }
 
         async function testWablasNumber() {
