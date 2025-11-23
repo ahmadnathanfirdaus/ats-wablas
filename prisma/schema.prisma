@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Ticket {
+  id                 Int       @id @default(autoincrement())
+  sourceChannel      String
+  whatsappMessageId  String?   @unique
+  whatsappGroupId    String?
+  sender             String?
+  rawMessage         String
+  status             String    @default("NEW")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  analysisReports    AnalysisReport[]
+}
+
+model AnalysisReport {
+  id           Int       @id @default(autoincrement())
+  ticket       Ticket    @relation(fields: [ticketId], references: [id])
+  ticketId     Int
+  summary      String
+  rootCause    String
+  suggestedFix String
+  severity     String
+  createdAt    DateTime  @default(now())
+  suspected    AnalysisSuspectedFile[]
+}
+
+model AnalysisSuspectedFile {
+  id               Int             @id @default(autoincrement())
+  analysisReport   AnalysisReport  @relation(fields: [analysisReportId], references: [id])
+  analysisReportId Int
+  projectName      String
+  repoUrl          String
+  filePath         String
+  lineStart        Int
+  lineEnd          Int
+  snippet          String
+}
+
+model Config {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  category  String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
