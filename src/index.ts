@@ -1,7 +1,6 @@
 import express from 'express';
 import { config } from './config/index.js';
 import { logger } from './utils/logger.js';
-import { whatsappRouter } from './routes/whatsapp.js';
 import { dashboardRouter } from './routes/dashboard.js';
 import { prisma } from './db/client.js';
 import { loadRuntimeConfig } from './services/runtimeConfigService.js';
@@ -21,7 +20,6 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
-app.use('/webhook/whatsapp', whatsappRouter);
 app.use('/dashboard', dashboardRouter);
 
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

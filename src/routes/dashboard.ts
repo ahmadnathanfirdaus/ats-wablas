@@ -2,7 +2,7 @@ import express from 'express';
 import { getRuntimeConfig, listConfigs, upsertConfigs } from '../services/runtimeConfigService.js';
 import { logger } from '../utils/logger.js';
 import { gitlabService } from '../services/gitlabService.js';
-import { telegramService } from '../services/telegramService.js';
+import { whatsappService } from '../services/whatsappService.js';
 import { sendTestEmail } from '../services/emailService.js';
 import { prisma } from '../db/client.js';
 import { listCachedChats } from '../services/chatCache.js';
@@ -35,14 +35,17 @@ dashboardRouter.post('/api/config', async (req, res) => {
   push('gitlab', 'gitlab_token', gitlab.token);
   push('gitlab', 'gitlab_default_branch', gitlab.defaultBranch);
 
-  const whatsapp = body.whatsapp || {};
-  // WhatsApp removed; ignore fields
+  const wablas = body.wablas || {};
+  push('wablas', 'wablas_base_url', wablas.baseUrl);
+  push('wablas', 'wablas_token', wablas.token);
+  push('wablas', 'wablas_device_id', wablas.deviceId);
+  push('wablas', 'wablas_secret_key', wablas.secretKey);
+  push('wablas', 'wablas_expected_group_id', wablas.expectedGroupId);
 
   const notify = body.notify || {};
   push('notify', 'notify_email_list', notify.emailList);
-  push('notify', 'notify_whatsapp_numbers', notify.whatsappNumbers);
-  push('notify', 'notify_whatsapp_groups', notify.whatsappGroups);
-  push('notify', 'notify_telegram_chats', notify.telegramChats);
+  push('notify', 'notify_wablas_numbers', notify.wablasNumbers);
+  push('notify', 'notify_wablas_groups', notify.wablasGroups);
 
   const ai = body.ai || {};
   push('ai', 'ai_provider', ai.provider);
@@ -80,11 +83,11 @@ dashboardRouter.post('/api/test/gitlab', async (_req, res) => {
   }
 });
 
-dashboardRouter.post('/api/test/whatsapp-send', async (req, res) => {
-  const { target, message } = req.body || {};
+dashboardRouter.post('/api/test/wablas-send', async (req, res) => {
+  const { target, message, isGroup } = req.body || {};
   if (!target) return res.status(400).json({ ok: false, error: 'target required' });
   try {
-    await telegramService.sendMessage(target, message || 'Test message from ATS dashboard');
+    await whatsappService.sendGroupMessage(target, message || 'Test message from ATS dashboard', isGroup);
     res.json({ ok: true });
   } catch (err: any) {
     const status = err?.response?.status;
@@ -102,6 +105,15 @@ dashboardRouter.post('/api/test/email', async (req, res) => {
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+dashboardRouter.get('/api/wablas/chats', async (_req, res) => {
+  try {
+    const data = await whatsappService.listChats();
+    res.json({ ok: true, data });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err.message, status: err?.response?.status, data: err?.response?.data });
   }
 });
 
@@ -179,9 +191,12 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
           field('Default Branch', 'defaultBranch', cfg.gitlab.defaultBranch),
         ])}
 
-        ${sectionCard('Telegram', 'telegram', [
-          field('Bot Token', 'botToken', cfg.telegram?.botToken || ''),
-          field('Chat IDs (comma)', 'chatIds', cfg.telegram?.chatIds?.join(', ') || ''),
+        ${sectionCard('WhatsApp (Wablas)', 'wablas', [
+          field('Wablas Base URL', 'baseUrl', cfg.wablas.baseUrl),
+          field('Wablas Token', 'token', mask(cfg.wablas.token)),
+          field('Wablas Device ID', 'deviceId', cfg.wablas.deviceId || ''),
+          field('Wablas Secret Key', 'secretKey', mask(cfg.wablas.secretKey || '')),
+          field('Expected Group ID (optional)', 'expectedGroupId', cfg.wablas.expectedGroupId || ''),
         ])}
 
         ${sectionCard('AI Model', 'ai', [
@@ -206,8 +221,8 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
         <h2>Notifications</h2>
         <form id="form-notify" onsubmit="event.preventDefault(); submitSection('notify')">
           ${field('Email Recipients (comma)', 'emailList', cfg.notify.emailList.join(', '))}
-          ${field('WhatsApp Receivers - Numbers (comma)', 'whatsappNumbers', cfg.notify.whatsappNumbers?.join(', ') || '')}
-          ${field('WhatsApp Receivers - Groups (comma, use @g.us if needed)', 'whatsappGroups', cfg.notify.whatsappGroups?.join(', ') || '')}
+          ${field('Wablas Receivers - Numbers (comma)', 'wablasNumbers', cfg.notify.wablasNumbers?.join(', ') || '')}
+          ${field('Wablas Receivers - Groups (comma, use @g.us if needed)', 'wablasGroups', cfg.notify.wablasGroups?.join(', ') || '')}
           <button type="submit">Save Notifications</button>
         </form>
       </div>
@@ -221,12 +236,24 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
         <h2>Connection Tests</h2>
         <button onclick="testGitlab()">Test GitLab</button>
         <div style="margin-top:12px;">
-          <input id="test-telegram-chat" placeholder="Telegram chat id" />
-          <button onclick="testTelegram()">Send to Telegram</button>
+          <input id="test-wablas-target" placeholder="Wablas group ID/number" />
+          <button onclick="testWablas()">Test Send WA</button>
+        </div>
+        <div style="margin-top:12px;">
+          <input id="test-wablas-number" placeholder="Number (e.g., 62812xxxx)" />
+          <button onclick="testWablasNumber()">Send to Number</button>
+        </div>
+        <div style="margin-top:12px;">
+          <input id="test-wablas-group" placeholder="Group ID (e.g., 12036... or 12036...@g.us)" />
+          <button onclick="testWablasGroup()">Send to Group</button>
         </div>
         <div style="margin-top:12px;">
           <input id="test-email-to" placeholder="test@example.com,other@example.com" />
           <button onclick="testEmail()">Test Send Email</button>
+        </div>
+        <div style="margin-top:12px;">
+          <button onclick="loadWablasChats()">List WA Chats/Groups</button>
+          <div id="wablas-chats" style="margin-top:8px; max-height:200px; overflow:auto; font-size:13px; background:#f4f6f8; padding:8px; border-radius:6px;"></div>
         </div>
         <div style="margin-top:12px;">
           <button onclick="loadKnownChats()">List Known Chats (from tickets)</button>
@@ -259,19 +286,40 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
           alert(res.ok ? 'GitLab OK. Projects: ' + data.projectCount + (data.sample ? (' sample: ' + data.sample) : '') : 'GitLab failed: ' + data.error);
         }
 
-        async function testTelegram() {
-          const chat = document.getElementById('test-telegram-chat').value;
-          if (!chat) return alert('Enter Telegram chat id');
-          try {
-            await fetch('/dashboard/api/test/telegram-send', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chat, message: 'Test message from ATS dashboard' })
-            });
-            alert('Telegram send attempted');
-          } catch (e) {
-            alert('Telegram send failed');
-          }
+        async function testWablas() {
+          const target = document.getElementById('test-wablas-target').value;
+          if (!target) return alert('Enter target group ID/number');
+          const res = await fetch('/dashboard/api/test/wablas-send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target })
+          });
+          const data = await res.json();
+          alert(res.ok ? 'Wablas send OK' : 'Wablas send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
+        }
+
+        async function testWablasNumber() {
+          const target = document.getElementById('test-wablas-number').value;
+          if (!target) return alert('Enter number');
+          const res = await fetch('/dashboard/api/test/wablas-send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target, isGroup: false })
+          });
+          const data = await res.json();
+          alert(res.ok ? 'Wablas send OK' : 'Wablas send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
+        }
+
+        async function testWablasGroup() {
+          const target = document.getElementById('test-wablas-group').value;
+          if (!target) return alert('Enter group id');
+          const res = await fetch('/dashboard/api/test/wablas-send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target, isGroup: true })
+          });
+          const data = await res.json();
+          alert(res.ok ? 'Wablas send OK' : 'Wablas send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
         }
 
         async function testEmail() {
@@ -288,7 +336,23 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
 
         async function loadWablasChats() {
           const box = document.getElementById('wablas-chats');
-          box.innerText = 'Not supported for Cloud API (no chat list available).';
+          box.innerText = 'Loading...';
+          const res = await fetch('/dashboard/api/wablas/chats');
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            box.innerText = 'Failed: ' + (data.error || res.status);
+            return;
+          }
+          const list = [];
+          const entries = data.data?.data || data.data?.contacts || data.data || [];
+          for (const item of entries) {
+            const id = item.group_id || item.phone || item.id || item.jid || '';
+            const name = item.name || item.group_name || item.title || item.subject || '';
+            const isGroup = item.isGroup || item.is_group || item.type === 'group';
+            const entry = (id || '(no id)') + ' — ' + (name || '(no name)') + (isGroup ? ' [group]' : '');
+            list.push(entry);
+          }
+          box.innerHTML = list.length ? list.map((x) => '<div>' + x + '</div>').join('') : 'No chats found';
         }
 
         async function loadKnownChats() {

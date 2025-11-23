@@ -13,9 +13,16 @@ const EnvSchema = z.object({
   GITLAB_TOKEN: z.string(),
   GITLAB_DEFAULT_BRANCH: z.string().default('main'),
 
+  WABLAS_BASE_URL: z.string(),
+  WABLAS_TOKEN: z.string(),
+  WABLAS_DEVICE_ID: z.string().optional(),
+  WABLAS_SECRET_KEY: z.string().optional(),
+  WABLAS_EXPECTED_GROUP_ID: z.string().optional(),
+
   NOTIFY_EMAILS: z.string().optional(),
-  TELEGRAM_BOT_TOKEN: z.string().default(''),
-  TELEGRAM_CHAT_IDS: z.string().optional(),
+  WABLAS_NOTIFY_LIST: z.string().optional(),
+  WABLAS_NOTIFY_NUMBERS: z.string().optional(),
+  WABLAS_NOTIFY_GROUPS: z.string().optional(),
 
   AI_PROVIDER: z.string().default('openai'),
   AI_API_KEY: z.string().optional(),
@@ -53,18 +60,18 @@ export const config = {
     token: env.GITLAB_TOKEN,
     defaultBranch: env.GITLAB_DEFAULT_BRANCH,
   },
+  wablas: {
+    baseUrl: env.WABLAS_BASE_URL,
+    token: env.WABLAS_TOKEN,
+    deviceId: env.WABLAS_DEVICE_ID,
+    secretKey: env.WABLAS_SECRET_KEY,
+    expectedGroupId: env.WABLAS_EXPECTED_GROUP_ID || '',
+  },
   notify: {
     emailList: env.NOTIFY_EMAILS ? env.NOTIFY_EMAILS.split(',').map((x) => x.trim()).filter(Boolean) : [],
-    wablasList: [],
-    wablasNumbers: [],
-    wablasGroups: [],
-    whatsappNumbers: [],
-    whatsappGroups: [],
-    telegramChats: env.TELEGRAM_CHAT_IDS ? env.TELEGRAM_CHAT_IDS.split(',').map((x) => x.trim()).filter(Boolean) : [],
-  },
-  telegram: {
-    botToken: env.TELEGRAM_BOT_TOKEN,
-    chatIds: env.TELEGRAM_CHAT_IDS ? env.TELEGRAM_CHAT_IDS.split(',').map((x) => x.trim()).filter(Boolean) : [],
+    wablasList: env.WABLAS_NOTIFY_LIST ? env.WABLAS_NOTIFY_LIST.split(',').map((x) => x.trim()).filter(Boolean) : [],
+    wablasNumbers: env.WABLAS_NOTIFY_NUMBERS ? env.WABLAS_NOTIFY_NUMBERS.split(',').map((x) => x.trim()).filter(Boolean) : [],
+    wablasGroups: env.WABLAS_NOTIFY_GROUPS ? env.WABLAS_NOTIFY_GROUPS.split(',').map((x) => x.trim()).filter(Boolean) : [],
   },
   ai: {
     provider: env.AI_PROVIDER,
