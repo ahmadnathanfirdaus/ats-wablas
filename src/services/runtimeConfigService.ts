@@ -10,13 +10,6 @@ export interface RuntimeConfig {
     token: string;
     defaultBranch: string;
   };
-  whatsapp: {
-    verifyToken: string;
-    accessToken: string;
-    phoneNumberId: string;
-    expectedGroupId?: string;
-    webhookSecret?: string;
-  };
   notify: {
     emailList: string[];
     wablasList: string[];
@@ -53,11 +46,6 @@ const keyMap = {
   gitlab_group_id: 'gitlab.groupId',
   gitlab_token: 'gitlab.token',
   gitlab_default_branch: 'gitlab.defaultBranch',
-  whatsapp_verify_token: 'whatsapp.verifyToken',
-  whatsapp_access_token: 'whatsapp.accessToken',
-  whatsapp_phone_number_id: 'whatsapp.phoneNumberId',
-  whatsapp_expected_group_id: 'whatsapp.expectedGroupId',
-  whatsapp_webhook_secret: 'whatsapp.webhookSecret',
   notify_email_list: 'notify.emailList',
   notify_wablas_list: 'notify.wablasList',
   notify_wablas_numbers: 'notify.wablasNumbers',
@@ -97,7 +85,6 @@ function buildRuntimeConfig(overrides?: Record<string, string>): RuntimeConfig {
   return {
     timezone: merged.timezone,
     gitlab: merged.gitlab,
-    whatsapp: merged.whatsapp,
     notify: {
       emailList: merged.notify?.emailList || baseConfig.notify.emailList,
       wablasList: merged.notify?.wablasList || baseConfig.notify.wablasList,

@@ -2,7 +2,7 @@ import express from 'express';
 import { getRuntimeConfig, listConfigs, upsertConfigs } from '../services/runtimeConfigService.js';
 import { logger } from '../utils/logger.js';
 import { gitlabService } from '../services/gitlabService.js';
-import { whatsappService } from '../services/whatsappService.js';
+import { telegramService } from '../services/telegramService.js';
 import { sendTestEmail } from '../services/emailService.js';
 import { prisma } from '../db/client.js';
 import { listCachedChats } from '../services/chatCache.js';
@@ -36,16 +36,13 @@ dashboardRouter.post('/api/config', async (req, res) => {
   push('gitlab', 'gitlab_default_branch', gitlab.defaultBranch);
 
   const whatsapp = body.whatsapp || {};
-  push('whatsapp', 'whatsapp_verify_token', whatsapp.verifyToken);
-  push('whatsapp', 'whatsapp_access_token', whatsapp.accessToken);
-  push('whatsapp', 'whatsapp_phone_number_id', whatsapp.phoneNumberId);
-  push('whatsapp', 'whatsapp_expected_group_id', whatsapp.expectedGroupId);
-  push('whatsapp', 'whatsapp_webhook_secret', whatsapp.webhookSecret);
+  // WhatsApp removed; ignore fields
 
   const notify = body.notify || {};
   push('notify', 'notify_email_list', notify.emailList);
   push('notify', 'notify_whatsapp_numbers', notify.whatsappNumbers);
   push('notify', 'notify_whatsapp_groups', notify.whatsappGroups);
+  push('notify', 'notify_telegram_chats', notify.telegramChats);
 
   const ai = body.ai || {};
   push('ai', 'ai_provider', ai.provider);
@@ -87,21 +84,7 @@ dashboardRouter.post('/api/test/whatsapp-send', async (req, res) => {
   const { target, message } = req.body || {};
   if (!target) return res.status(400).json({ ok: false, error: 'target required' });
   try {
-    await whatsappService.sendText(target, message || 'Test message from ATS dashboard');
-    res.json({ ok: true });
-  } catch (err: any) {
-    const status = err?.response?.status;
-    const data = err?.response?.data;
-    res.status(500).json({ ok: false, error: err.message, status, data });
-  }
-});
-
-// Backward-compatible alias for legacy Wablas test endpoint
-dashboardRouter.post('/api/test/wablas-send', async (req, res) => {
-  const { target, message } = req.body || {};
-  if (!target) return res.status(400).json({ ok: false, error: 'target required' });
-  try {
-    await whatsappService.sendText(target, message || 'Test message from ATS dashboard');
+    await telegramService.sendMessage(target, message || 'Test message from ATS dashboard');
     res.json({ ok: true });
   } catch (err: any) {
     const status = err?.response?.status;
@@ -196,12 +179,9 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
           field('Default Branch', 'defaultBranch', cfg.gitlab.defaultBranch),
         ])}
 
-        ${sectionCard('WhatsApp Cloud', 'whatsapp', [
-          field('Verify Token', 'verifyToken', cfg.whatsapp.verifyToken),
-          field('Access Token', 'accessToken', mask(cfg.whatsapp.accessToken)),
-          field('Phone Number ID', 'phoneNumberId', cfg.whatsapp.phoneNumberId),
-          field('Expected Group ID (optional)', 'expectedGroupId', cfg.whatsapp.expectedGroupId || ''),
-          field('Webhook Secret (optional)', 'webhookSecret', mask(cfg.whatsapp.webhookSecret || '')),
+        ${sectionCard('Telegram', 'telegram', [
+          field('Bot Token', 'botToken', cfg.telegram?.botToken || ''),
+          field('Chat IDs (comma)', 'chatIds', cfg.telegram?.chatIds?.join(', ') || ''),
         ])}
 
         ${sectionCard('AI Model', 'ai', [
@@ -241,16 +221,8 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
         <h2>Connection Tests</h2>
         <button onclick="testGitlab()">Test GitLab</button>
         <div style="margin-top:12px;">
-          <input id="test-wablas-target" placeholder="WhatsApp number (no group support in Cloud API)" />
-          <button onclick="testWablas()">Test Send WA</button>
-        </div>
-        <div style="margin-top:12px;">
-          <input id="test-wablas-number" placeholder="Number (e.g., 62812xxxx)" />
-          <button onclick="testWablasNumber()">Send to Number</button>
-        </div>
-        <div style="margin-top:12px;">
-          <input id="test-wablas-group" placeholder="Group ID (Cloud API may not support groups)" />
-          <button onclick="testWablasGroup()">Send to Group</button>
+          <input id="test-telegram-chat" placeholder="Telegram chat id" />
+          <button onclick="testTelegram()">Send to Telegram</button>
         </div>
         <div style="margin-top:12px;">
           <input id="test-email-to" placeholder="test@example.com,other@example.com" />
@@ -287,40 +259,19 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
           alert(res.ok ? 'GitLab OK. Projects: ' + data.projectCount + (data.sample ? (' sample: ' + data.sample) : '') : 'GitLab failed: ' + data.error);
         }
 
-        async function testWablas() {
-          const target = document.getElementById('test-wablas-target').value;
-          if (!target) return alert('Enter target group ID/number');
-          const res = await fetch('/dashboard/api/test/whatsapp-send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ target })
-          });
-          const data = await res.json();
-          alert(res.ok ? 'WhatsApp send OK' : 'WhatsApp send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
-        }
-
-        async function testWablasNumber() {
-          const target = document.getElementById('test-wablas-number').value;
-          if (!target) return alert('Enter number');
-          const res = await fetch('/dashboard/api/test/whatsapp-send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ target })
-          });
-          const data = await res.json();
-          alert(res.ok ? 'WhatsApp send OK' : 'WhatsApp send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
-        }
-
-        async function testWablasGroup() {
-          const target = document.getElementById('test-wablas-group').value;
-          if (!target) return alert('Enter group id');
-          const res = await fetch('/dashboard/api/test/whatsapp-send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ target })
-          });
-          const data = await res.json();
-          alert(res.ok ? 'WhatsApp send OK' : 'WhatsApp send failed: ' + data.error + (data.status ? ' (' + data.status + ')' : ''));
+        async function testTelegram() {
+          const chat = document.getElementById('test-telegram-chat').value;
+          if (!chat) return alert('Enter Telegram chat id');
+          try {
+            await fetch('/dashboard/api/test/telegram-send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat, message: 'Test message from ATS dashboard' })
+            });
+            alert('Telegram send attempted');
+          } catch (e) {
+            alert('Telegram send failed');
+          }
         }
 
         async function testEmail() {
