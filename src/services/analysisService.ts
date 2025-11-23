@@ -1,10 +1,11 @@
-import { Ticket } from '@prisma/client';
+import { Ticket, CodeCache } from '@prisma/client';
 import { gitlabService } from './gitlabService.js';
 import { prisma } from '../db/client.js';
 import { logger } from '../utils/logger.js';
 import { buildAnalysisPrompt } from './ai/prompts.js';
 import { callLLM } from './ai/llmClient.js';
 import { getRuntimeConfig } from './runtimeConfigService.js';
+import { searchCodeCache } from './codeCacheService.js';
 
 export interface SuspectedFileResult {
   project: string;
@@ -74,7 +75,22 @@ export async function analyzeTicket(ticket: Ticket): Promise<AnalysisResult> {
   const keywords = extractKeywords(ticket.rawMessage);
   logger.info({ keywords, ticketId: ticket.id }, 'Starting analysis');
   const cfg = getRuntimeConfig();
-  const candidates = await gitlabService.findCandidateFiles(keywords, cfg.ai.maxCodeSnippets);
+
+  // Try cache first
+  const cached = await searchCodeCache(keywords, cfg.ai.maxCodeSnippets);
+  let candidates: any[] = cached.map((c: CodeCache) => {
+    return {
+      project: { id: c.projectId, name: c.projectName, path_with_namespace: '', default_branch: null, web_url: '' },
+      filePath: c.filePath,
+      content: c.content,
+      webUrl: '',
+    };
+  });
+
+  // Fallback to live fetch if cache is empty
+  if (candidates.length === 0) {
+    candidates = await gitlabService.findCandidateFiles(keywords, cfg.ai.maxCodeSnippets);
+  }
   const suspectedFiles: SuspectedFileResult[] = candidates.map((c) => {
     const { snippet, lineStart, lineEnd } = sliceSnippet(c.content, keywords);
     return {

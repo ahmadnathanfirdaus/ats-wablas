@@ -44,6 +44,19 @@ model AnalysisSuspectedFile {
   snippet          String
 }
 
+model CodeCache {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  projectName String
+  filePath    String
+  content     String
+  lastSynced  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([projectId, filePath])
+}
+
 model Config {
   id        Int      @id @default(autoincrement())
   key       String   @unique

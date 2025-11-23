@@ -20,8 +20,8 @@ export interface RuntimeConfig {
   notify: {
     emailList: string[];
     wablasList: string[];
-    wablasNumbers?: string[];
-    wablasGroups?: string[];
+    wablasNumbers: string[];
+    wablasGroups: string[];
   };
   ai: {
     provider: string;

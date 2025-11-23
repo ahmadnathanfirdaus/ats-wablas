@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
 import { getRuntimeConfig } from './runtimeConfigService.js';
+import { upsertCodeCache } from './codeCacheService.js';
 
 export interface GitLabProject {
   id: number;
@@ -108,6 +109,30 @@ class GitLabService {
       }
     }
     return candidates;
+  }
+
+  async syncCodeCache(maxFilesPerProject = 200, maxFileSizeBytes = 100 * 1024) {
+    const projects = await this.listGroupProjects();
+    for (const project of projects) {
+      const branch = project.default_branch || getRuntimeConfig().gitlab.defaultBranch;
+      let fetched = 0;
+      for (const dir of ['backend', 'frontend', 'mobile']) {
+        try {
+          const tree = await this.getRepositoryTree(project.id, dir);
+          const files = tree.filter((item) => item.type === 'blob');
+          for (const file of files) {
+            if (fetched >= maxFilesPerProject) break;
+            const content = await this.getFileContent(project.id, file.path, branch);
+            if (content.length > maxFileSizeBytes) continue;
+            await upsertCodeCache([{ projectId: project.id, projectName: project.name, filePath: file.path, content }]);
+            fetched += 1;
+          }
+        } catch (err: any) {
+          logger.warn({ err: err.message, project: project.name, dir }, 'Failed to sync dir');
+        }
+      }
+      logger.info({ project: project.name, fetched }, 'Code cache synced for project');
+    }
   }
 }
 
