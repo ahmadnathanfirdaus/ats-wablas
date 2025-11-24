@@ -17,6 +17,9 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true }));
 
+// Simple empty favicon to avoid 404 noise.
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
+
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });

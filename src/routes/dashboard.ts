@@ -31,7 +31,7 @@ dashboardRouter.post('/api/config', async (req, res) => {
 
   const gitlab = body.gitlab || {};
   push('gitlab', 'gitlab_base_url', gitlab.baseUrl);
-  push('gitlab', 'gitlab_group_id', gitlab.groupId);
+  push('gitlab', 'gitlab_projects', gitlab.projectPaths || gitlab.projects);
   push('gitlab', 'gitlab_token', gitlab.token);
   push('gitlab', 'gitlab_default_branch', gitlab.defaultBranch);
 
@@ -75,7 +75,7 @@ dashboardRouter.post('/api/config', async (req, res) => {
 
 dashboardRouter.post('/api/test/gitlab', async (_req, res) => {
   try {
-    const projects = await gitlabService.listGroupProjects();
+    const projects = await gitlabService.getConfiguredProjects();
     res.json({ ok: true, projectCount: projects.length, sample: projects[0]?.path_with_namespace });
   } catch (err: any) {
     logger.error({ err: err.message }, 'GitLab test failed');
@@ -165,7 +165,7 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
   const initial = {
     gitlab: {
       baseUrl: cfg.gitlab.baseUrl || '',
-      groupId: cfg.gitlab.groupId || '',
+      projectPaths: (cfg.gitlab.projectPaths || []).join('\n'),
       defaultBranch: cfg.gitlab.defaultBranch || '',
       token: '',
       tokenPresent: Boolean(cfg.gitlab.token),
@@ -202,7 +202,7 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
       wablasGroups: (cfg.notify.wablasGroups || []).join(', '),
     },
   };
-  const initialJson = JSON.stringify(initial).replace(/</g, '\\u003c');
+  const initialBase64 = Buffer.from(JSON.stringify(initial)).toString('base64');
 
   return `<!doctype html>
   <html>
@@ -210,9 +210,19 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>ATS Setup Dashboard</title>
+      <script>
+        // Suppress Tailwind CDN production warning in console.
+        (function() {
+          const warn = console.warn;
+          console.warn = function(...args) {
+            if (typeof args[0] === 'string' && args[0].includes('cdn.tailwindcss.com should not be used in production')) return;
+            return warn.apply(console, args);
+          };
+        })();
+      </script>
       <script src="https://cdn.tailwindcss.com"></script>
-      <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-      <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+      <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+      <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
       <style>
         body { background: #0f172a; }
       </style>
@@ -220,7 +230,7 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
     <body class="min-h-screen bg-slate-50 text-slate-900">
       <div id="root"></div>
       <script>
-        window.__ATS_INITIAL__ = ${initialJson};
+        window.__ATS_INITIAL__ = JSON.parse(atob('${initialBase64}'));
       </script>
       <script type="module">
         const { useState, useEffect } = React;
@@ -476,7 +486,7 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
             SectionCard,
             {
               title: 'GitLab',
-              description: 'Used to fetch repositories under the target group for code analysis.',
+              description: 'Specify exact projects to scan (path_with_namespace).',
               onSave: () => gitlabSaver.save(gitlab),
               saving: gitlabSaver.saving,
               saved: gitlabSaver.saved,
@@ -486,7 +496,12 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
             },
             h('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3' }, [
               h(Input, { label: 'Base URL', value: gitlab.baseUrl, onChange: (v) => setGitlab({ ...gitlab, baseUrl: v }) }),
-              h(Input, { label: 'Group ID / Path', value: gitlab.groupId, onChange: (v) => setGitlab({ ...gitlab, groupId: v }) }),
+              h(TextArea, {
+                label: 'Projects (one per line, path_with_namespace)',
+                value: gitlab.projectPaths,
+                onChange: (v) => setGitlab({ ...gitlab, projectPaths: v }),
+                help: 'Example: org/backend-api or group/nested/app',
+              }),
               h(Input, { label: 'Default Branch', value: gitlab.defaultBranch, onChange: (v) => setGitlab({ ...gitlab, defaultBranch: v }) }),
               h(Input, {
                 label: 'Access Token',
@@ -633,7 +648,7 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
             },
             h('div', { className: 'space-y-4' }, [
               h('div', { className: 'flex flex-col gap-2 md:flex-row md:items-center md:justify-between' }, [
-                h('div', null, [h('p', { className: 'font-semibold text-sm' }, 'GitLab'), h('p', { className: 'text-xs text-slate-500' }, 'List projects in configured group')]),
+                h('div', null, [h('p', { className: 'font-semibold text-sm' }, 'GitLab'), h('p', { className: 'text-xs text-slate-500' }, 'List projects from configuration')]),
                 h('div', { className: 'flex items-center gap-3' }, [
                   h('span', { className: 'text-sm text-slate-600' }, gitlabTest || 'Not tested'),
                   h(
@@ -783,7 +798,17 @@ function renderDashboard(cfg: ReturnType<typeof getRuntimeConfig>) {
           return h('div', { className: 'max-w-6xl mx-auto px-4 py-8 space-y-6' }, [
             hero,
             h('div', { className: 'grid gap-4 md:grid-cols-3' }, [
-              h(Stat, { label: 'GitLab group', value: gitlab.groupId || 'Not set', icon: 'gitlab' }),
+              h(Stat, {
+                label: 'GitLab projects',
+                value:
+                  (gitlab.projectPaths || '')
+                    .split(/[\\n,]/)
+                    .map((x) => x.trim())
+                    .filter(Boolean)
+                    .join(' • ')
+                    .slice(0, 50) || 'Not set',
+                icon: 'gitlab',
+              }),
               h(Stat, { label: 'Wablas base', value: wablas.baseUrl || 'Not set', icon: 'whatsapp' }),
               h(Stat, { label: 'Email from', value: smtp.from || 'Not set', icon: 'mail' }),
             ]),

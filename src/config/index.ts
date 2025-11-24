@@ -9,7 +9,7 @@ const EnvSchema = z.object({
   TIMEZONE: z.string().default('Asia/Jakarta'),
 
   GITLAB_BASE_URL: z.string(),
-  GITLAB_GROUP_ID: z.string(),
+  GITLAB_PROJECTS: z.string().default(''),
   GITLAB_TOKEN: z.string(),
   GITLAB_DEFAULT_BRANCH: z.string().default('main'),
 
@@ -50,13 +50,21 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+function splitList(val?: string | null) {
+  if (!val) return [];
+  return val
+    .split(/[\n,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
 export const config = {
   port: parseInt(env.PORT, 10),
   logLevel: env.LOG_LEVEL,
   timezone: env.TIMEZONE,
   gitlab: {
     baseUrl: env.GITLAB_BASE_URL,
-    groupId: env.GITLAB_GROUP_ID,
+    projectPaths: splitList(env.GITLAB_PROJECTS),
     token: env.GITLAB_TOKEN,
     defaultBranch: env.GITLAB_DEFAULT_BRANCH,
   },

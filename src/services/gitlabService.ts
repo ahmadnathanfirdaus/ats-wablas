@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosInstance } from 'axios';
 import { logger } from '../utils/logger.js';
 import { getRuntimeConfig } from './runtimeConfigService.js';
 import { upsertCodeCache } from './codeCacheService.js';
@@ -27,28 +27,33 @@ export interface CandidateFile {
 }
 
 class GitLabService {
-  async listGroupProjects(): Promise<GitLabProject[]> {
+  private getClient(): AxiosInstance {
     const cfg = getRuntimeConfig();
-    const client = axios.create({ baseURL: cfg.gitlab.baseUrl, headers: { 'PRIVATE-TOKEN': cfg.gitlab.token } });
+    return axios.create({ baseURL: cfg.gitlab.baseUrl, headers: { 'PRIVATE-TOKEN': cfg.gitlab.token } });
+  }
+
+  async getConfiguredProjects(): Promise<GitLabProject[]> {
+    const cfg = getRuntimeConfig();
+    const client = this.getClient();
     const projects: GitLabProject[] = [];
-    let page = 1;
-    const perPage = 50;
-    while (true) {
-      const res = await client.get(`/api/v4/groups/${cfg.gitlab.groupId}/projects`, {
-        params: { per_page: perPage, page, include_subgroups: true },
-      });
-      const batch = res.data as GitLabProject[];
-      projects.push(...batch);
-      if (batch.length < perPage) break;
-      page += 1;
+    for (const path of cfg.gitlab.projectPaths || []) {
+      const encoded = encodeURIComponent(path);
+      try {
+        const res = await client.get(`/api/v4/projects/${encoded}`);
+        projects.push(res.data as GitLabProject);
+      } catch (err: any) {
+        logger.warn({ err: err.message, path }, 'Failed to load GitLab project');
+      }
     }
-    logger.debug({ projects: projects.length }, 'Fetched projects');
+    if (!projects.length) {
+      throw new Error('No GitLab projects loaded. Configure at least one project path.');
+    }
+    logger.debug({ projects: projects.map((p) => p.path_with_namespace) }, 'Loaded configured projects');
     return projects;
   }
 
   async getRepositoryTree(projectId: number, path?: string): Promise<GitLabTreeItem[]> {
-    const cfg = getRuntimeConfig();
-    const client = axios.create({ baseURL: cfg.gitlab.baseUrl, headers: { 'PRIVATE-TOKEN': cfg.gitlab.token } });
+    const client = this.getClient();
     const res = await client.get(`/api/v4/projects/${projectId}/repository/tree`, {
       params: { recursive: true, per_page: 100, path },
     });
@@ -58,7 +63,7 @@ class GitLabService {
   async getFileContent(projectId: number, filePath: string, ref?: string): Promise<string> {
     const cfg = getRuntimeConfig();
     const refName = ref || cfg.gitlab.defaultBranch;
-    const client = axios.create({ baseURL: cfg.gitlab.baseUrl, headers: { 'PRIVATE-TOKEN': cfg.gitlab.token } });
+    const client = this.getClient();
     const encodedPath = encodeURIComponent(filePath);
     const res = await client.get(`/api/v4/projects/${projectId}/repository/files/${encodedPath}/raw`, {
       params: { ref: refName },
@@ -75,7 +80,7 @@ class GitLabService {
   }
 
   async findCandidateFiles(keywords: string[], limit: number): Promise<CandidateFile[]> {
-    const projects = await this.listGroupProjects();
+    const projects = await this.getConfiguredProjects();
     const lowered = keywords.map((k) => k.toLowerCase()).filter(Boolean);
     const preferredDirs = ['backend', 'frontend', 'mobile'];
     const candidates: CandidateFile[] = [];
@@ -112,7 +117,7 @@ class GitLabService {
   }
 
   async syncCodeCache(maxFilesPerProject = 200, maxFileSizeBytes = 100 * 1024) {
-    const projects = await this.listGroupProjects();
+    const projects = await this.getConfiguredProjects();
     for (const project of projects) {
       const branch = project.default_branch || getRuntimeConfig().gitlab.defaultBranch;
       let fetched = 0;

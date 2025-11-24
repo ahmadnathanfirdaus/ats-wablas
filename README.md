@@ -1,11 +1,11 @@
 # Automated Ticketing System (GitLab + WhatsApp)
 
-End-to-end service that ingests bug reports from a specific WhatsApp Group, analyzes the message + GitLab code under a configured group, and sends a triage report via email and back to WhatsApp.
+End-to-end service that ingests bug reports from a specific WhatsApp Group, analyzes the message + GitLab code under configured projects, and sends a triage report via email and back to WhatsApp.
 
 ## Architecture
 - **Ingestion (Webhook)**: `/webhook/whatsapp` receives WhatsApp messages (Cloud API style webhook). Validates token/signature, filters for the configured group, creates a Ticket, and acks in-group.
 - **Core Service (Node.js/TypeScript + Express)**: Stores tickets in Postgres (Prisma). Kicks off async analysis per ticket.
-- **GitLab Integration**: Uses PAT against `https://gitlab.ti-asia.com` to enumerate projects in a group, scan `backend/frontend/mobile` folders, fetch matching files/snippets, and build GitLab URLs.
+- **GitLab Integration**: Uses PAT against `https://gitlab.ti-asia.com` to pull configured projects, scan `backend/frontend/mobile` folders, fetch matching files/snippets, and build GitLab URLs.
 - **AI Analysis Layer**: Extracts keywords from the report, searches code, and optionally calls an LLM (OpenAI-compatible) using structured prompts. Falls back to deterministic heuristics.
 - **Notification Layer**: Formats Markdown/HTML reports, emails them via SMTP, and posts a condensed summary back to WhatsApp.
 - **Observability**: Pino-based structured logging around webhooks, GitLab calls, analysis, email/WhatsApp sends.
@@ -59,7 +59,7 @@ docker-compose up --build
 
 ## Configuration Guide
 - `GITLAB_BASE_URL`: `https://gitlab.ti-asia.com`
-- `GITLAB_GROUP_ID`: GitLab group id or path (string)
+- `GITLAB_PROJECTS`: Comma/newline list of project paths (e.g., `group/api`, `group/frontend/app`)
 - `GITLAB_TOKEN`: PAT with repository read access
 - Wablas (WhatsApp): `WABLAS_BASE_URL`, `WABLAS_TOKEN`, optional `WABLAS_DEVICE_ID`, `WABLAS_EXPECTED_GROUP_ID` (group JID from Wablas webhook)
 - Notification lists (optional): `NOTIFY_EMAILS` (comma list overrides email recipients), `WABLAS_NOTIFY_LIST` (comma list of additional WA group IDs/numbers to receive summaries)

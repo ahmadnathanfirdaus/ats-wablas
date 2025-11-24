@@ -6,7 +6,7 @@ export interface RuntimeConfig {
   timezone: string;
   gitlab: {
     baseUrl: string;
-    groupId: string;
+    projectPaths: string[];
     token: string;
     defaultBranch: string;
   };
@@ -43,7 +43,7 @@ export interface RuntimeConfig {
 
 const keyMap = {
   gitlab_base_url: 'gitlab.baseUrl',
-  gitlab_group_id: 'gitlab.groupId',
+  gitlab_projects: 'gitlab.projectPaths',
   gitlab_token: 'gitlab.token',
   gitlab_default_branch: 'gitlab.defaultBranch',
   wablas_base_url: 'wablas.baseUrl',
@@ -111,6 +111,7 @@ function setNested(obj: any, path: string, value: any) {
 function normalizeValue(path: string, value: string) {
   if (path === 'ai.maxCodeSnippets' || path === 'smtp.port') return Number(value);
   if (path === 'smtp.to') return value.split(',').map((x) => x.trim());
+  if (path === 'gitlab.projectPaths') return value.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
   if (path === 'notify.emailList' || path === 'notify.wablasList' || path === 'notify.wablasNumbers' || path === 'notify.wablasGroups')
     return value.split(',').map((x) => x.trim());
   return value;
